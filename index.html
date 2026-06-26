@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>單字學習系統</title>
+<meta name="theme-color" content="#0f1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="單字卡">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="英文單字學習與複習系統">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --card: #22263a;
+    --accent: #4f8ef7;
+    --accent2: #7c5cbf;
+    --green: #34d399;
+    --red: #f87171;
+    --gold: #fbbf24;
+    --text: #e8eaf6;
+    --muted: #8892b0;
+    --border: #2e3250;
+    --learned: #6b7280;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* NAV */
+  nav { display: flex; gap: 0; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 100; }
+  nav button { flex: 1; padding: 14px 8px; background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; transition: all .2s; border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  nav button:hover { color: var(--text); }
+
+  /* VIEWS */
+  .view { display: none; padding: 16px; max-width: 680px; margin: 0 auto; }
+  .view.active { display: block; }
+
+  /* INPUT */
+  .input-area { display: flex; gap: 8px; margin-bottom: 20px; }
+  .input-area input { flex: 1; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 12px 16px; border-radius: 10px; font-size: 16px; outline: none; }
+  .input-area input:focus { border-color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #fff; border: none; padding: 12px 20px; border-radius: 10px; font-size: 15px; cursor: pointer; font-weight: 600; transition: opacity .2s; white-space: nowrap; }
+  .btn-primary:hover { opacity: .85; }
+  .btn-primary:disabled { opacity: .4; cursor: default; }
+
+  /* FLASHCARD */
+  .card-wrap { perspective: 1200px; height: 560px; cursor: pointer; margin-bottom: 16px; }
+  .card-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .55s cubic-bezier(.4,0,.2,1); }
+  .card-wrap.flipped .card-inner { transform: rotateY(180deg); }
+  .card-face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; background: var(--card); border-radius: 18px; border: 1px solid var(--border); overflow-y: auto; padding: 20px; }
+  .card-back { transform: rotateY(180deg); }
+  .card-hint { text-align: center; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+
+  /* WORD HEADER */
+  .word-title { font-size: 2.2rem; font-weight: 800; letter-spacing: -1px; color: var(--text); }
+  .phonetic { color: var(--gold); font-size: 1rem; margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .phonetic-group { display: flex; align-items: center; gap: 6px; }
+  .pos-label { font-size: 11px; background: var(--accent2); color: #fff; padding: 2px 7px; border-radius: 20px; font-weight: 600; }
+  .speak-btn { background: none; border: 1px solid var(--border); color: var(--gold); padding: 3px 10px; border-radius: 20px; cursor: pointer; font-size: 12px; transition: all .2s; }
+  .speak-btn:hover { background: var(--gold); color: var(--bg); }
+
+  /* FORMS TABLE */
+  .forms-table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 13px; }
+  .forms-table td { padding: 5px 8px; border: 1px solid var(--border); }
+  .forms-table td:first-child { color: var(--muted); width: 38%; }
+  .forms-table td:last-child { color: var(--text); font-weight: 500; }
+
+  /* POS SECTION */
+  .pos-section { margin: 12px 0; }
+  .pos-header { font-size: 13px; color: var(--accent); font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px; }
+  .meaning-row { margin-bottom: 6px; }
+  .meaning-en { color: var(--text); font-size: 14px; }
+  .meaning-zh { color: var(--muted); font-size: 13px; margin-top: 1px; }
+
+  /* MINI FLASHCARDS */
+  /* POPUP CARD MODAL */
+  .popup-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.75); z-index:500; overflow-y:auto; padding:20px 12px; }
+  .popup-overlay.open { display:block; }
+  .popup-box { background:var(--card); border:1px solid var(--border); border-radius:18px; max-width:600px; margin:0 auto; padding:20px; position:relative; }
+  .popup-close { position:absolute; top:14px; right:16px; background:none; border:none; color:var(--muted); font-size:1.4rem; cursor:pointer; line-height:1; }
+  .popup-close:hover { color:var(--text); }
+  .popup-loading { text-align:center; padding:30px; color:var(--muted); }
+  /* Clickable word */
+  .word-link { color:var(--accent); cursor:pointer; border-bottom:1px dashed var(--accent); font-weight:600; white-space:nowrap; }
+  .word-link:hover { color:var(--gold); border-color:var(--gold); }
+
+  /* PHRASES */
+  .phrase-list { list-style: none; }
+  .phrase-list li { padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+  .phrase-list li strong { color: var(--text); }
+
+  /* DIVIDER */
+  .divider { height: 1px; background: var(--border); margin: 14px 0; }
+
+  /* LEARNED BUTTON */
+  .learned-btn { width: 100%; padding: 13px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: all .3s; margin-top: 8px; }
+  .learned-btn.done { background: #374151; color: var(--muted); cursor: default; }
+
+  /* EXAMPLE */
+  .ex-block { background: var(--surface); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .ex-pos { font-size: 11px; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+  .ex-en { font-size: 14px; color: var(--text); line-height: 1.6; }
+  .ex-zh { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .ex-speak { background: none; border: 1px solid var(--border); color: var(--accent); padding: 2px 8px; border-radius: 20px; cursor: pointer; font-size: 11px; margin-top: 6px; }
+  .ex-speak:hover { background: var(--accent); color: #fff; }
+
+  /* VOCAB LIBRARY */
+  .vocab-grid { display: grid; gap: 10px; }
+  .vocab-item { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; transition: all .2s; }
+  .vocab-item:hover { border-color: var(--accent); }
+  .vocab-item .vi-word { font-size: 1.1rem; font-weight: 700; }
+  .vocab-item .vi-date { font-size: 11px; color: var(--muted); }
+  .vocab-item .vi-badge { font-size: 10px; padding: 2px 8px; border-radius: 20px; background: var(--green); color: var(--bg); font-weight: 700; }
+
+  /* REVIEW */
+  .review-card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 20px; margin-bottom: 16px; }
+  .review-sentence { font-size: 1.1rem; line-height: 1.8; margin-bottom: 10px; }
+  .blank-input { background: var(--surface); border: none; border-bottom: 2px solid var(--accent); color: var(--text); font-size: 1rem; padding: 2px 6px; width: 120px; outline: none; font-family: inherit; }
+  .review-zh { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  .result-mark { font-size: 1.3rem; }
+  .submit-btn { background: var(--accent); color: #fff; border: none; padding: 12px 28px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all .3s; }
+  .submit-btn.done { background: #374151; color: var(--muted); cursor: default; }
+  .no-review { text-align: center; padding: 40px 0; color: var(--muted); }
+
+  /* LOADING */
+  .loading { text-align: center; padding: 40px; color: var(--muted); }
+  .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* MISC */
+  .tag { display: inline-block; font-size: 10px; padding: 1px 7px; border-radius: 20px; margin-left: 6px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+  .section-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 14px; color: var(--text); }
+  .empty-state { text-align: center; padding: 50px 20px; color: var(--muted); }
+  .empty-state .big { font-size: 3rem; margin-bottom: 12px; }
+  .review-count { background: var(--red); color: #fff; border-radius: 20px; padding: 1px 7px; font-size: 11px; margin-left: 4px; }
+  .correct-ans { color: var(--green); font-weight: 600; font-size: 13px; margin-top: 6px; }
+
+  /* BACKUP PANEL */
+  .backup-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin-bottom: 20px; }
+  .backup-panel h3 { font-size: 14px; color: var(--text); margin-bottom: 12px; }
+  .backup-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-backup { flex: 1; min-width: 120px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13px; cursor: pointer; text-align: center; transition: all .2s; }
+  .btn-backup:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-backup.danger:hover { border-color: var(--red); color: var(--red); }
+  .backup-note { font-size: 11px; color: var(--muted); margin-top: 10px; line-height: 1.6; }
+  .toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: var(--green); color: var(--bg); padding: 10px 22px; border-radius: 30px; font-size: 14px; font-weight: 600; z-index: 999; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .stats-bar { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 16px; }
+  .stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
+  .stat-num { font-size: 1.6rem; font-weight: 800; color: var(--accent); }
+  .stat-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <button class="active" onclick="switchView('home')">📚 學習</button>
+  <button onclick="switchView('library')">🗂️ 單字庫</button>
+  <button onclick="switchView('review')" id="review-tab">🔄 複習<span id="review-badge" class="review-count" style="display:none"></span></button>
+  <button onclick="switchView('backup')">💾 備份</button>
+</nav>
+
+<!-- REVIEW GATE OVERLAY -->
+<div id="review-gate" style="display:none; position:fixed; inset:0; background:var(--bg); z-index:200; overflow-y:auto; padding:16px;">
+  <div style="max-width:680px;margin:0 auto;">
+    <div style="text-align:center; padding:24px 16px 12px;">
+      <div style="font-size:2.5rem; margin-bottom:8px;">🔄</div>
+      <div style="font-size:1.2rem; font-weight:800; color:var(--text);">今日複習時間！</div>
+      <div style="font-size:13px; color:var(--muted); margin-top:6px;">請先完成今天的複習，才能學習新單字</div>
+      <div id="gate-progress" style="margin-top:12px; font-size:13px; color:var(--accent);"></div>
+    </div>
+    <div id="gate-review-list"></div>
+    <div id="gate-done-banner" style="display:none; text-align:center; padding:28px 16px;">
+      <div style="font-size:2rem; margin-bottom:10px;">🎉</div>
+      <div style="font-size:1.1rem; font-weight:700; color:var(--green); margin-bottom:16px;">今日複習全部完成！</div>
+      <button class="btn-primary" onclick="closeGate()">開始學習新單字 →</button>
+    </div>
+  </div>
+</div>
+
+<div id="home" class="view active">
+  <div id="new-word-area">
+    <div class="input-area">
+      <input type="text" id="word-input" placeholder="輸入英文單字..." onkeydown="if(event.key==='Enter')generateCard()">
+      <button class="btn-primary" id="gen-btn" onclick="generateCard()">生成單字卡</button>
+    </div>
+  </div>
+  <div id="card-area"></div>
+</div>
+
+<div id="library" class="view">
+  <p class="section-title">📖 我的單字庫</p>
+  <div id="library-list" class="vocab-grid"></div>
+</div>
+
+<div id="review" class="view">
+  <p class="section-title">🔄 今日複習</p>
+  <div id="review-list"></div>
+</div>
+
+<div id="backup" class="view">
+  <p class="section-title">💾 資料備份與還原</p>
+  <div id="backup-stats" class="stats-bar"></div>
+
+  <div class="backup-panel">
+    <h3>📤 匯出備份（防止資料遺失）</h3>
+    <div class="backup-row">
+      <button class="btn-backup" onclick="exportJSON()">💾 下載備份檔 (.json)</button>
+      <button class="btn-backup" onclick="exportText()">📋 複製備份文字</button>
+    </div>
+    <p class="backup-note">⭐ 建議每次學完新單字後都匯出一次備份，存到 Google 雲端、iCloud 或 LINE 給自己，這樣換手機或清瀏覽器都不怕。</p>
+  </div>
+
+  <div class="backup-panel">
+    <h3>📥 匯入還原</h3>
+    <div class="backup-row">
+      <button class="btn-backup" onclick="document.getElementById('import-file').click()">📂 選擇備份檔匯入</button>
+      <button class="btn-backup" onclick="importFromText()">📋 貼上備份文字匯入</button>
+    </div>
+    <input type="file" id="import-file" accept=".json" style="display:none" onchange="importJSON(this)">
+    <p class="backup-note">⚠️ 匯入會與現有資料合併（不會刪掉現有單字），放心使用。</p>
+  </div>
+
+  <div class="backup-panel">
+    <h3>⚠️ 危險操作</h3>
+    <div class="backup-row">
+      <button class="btn-backup danger" onclick="clearAll()">🗑️ 清除全部資料</button>
+    </div>
+    <p class="backup-note">清除後無法復原，請先匯出備份再操作。</p>
+  </div>
+</div>
+
+<!-- POPUP CARD MODAL -->
+<div class="popup-overlay" id="popup-overlay" onclick="if(event.target===this)closePopup()">
+  <div class="popup-box">
+    <button class="popup-close" onclick="closePopup()">✕</button>
+    <div id="popup-content"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============ STORAGE ============
+const DB = {
+  get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } },
+  set: (k,v) => localStorage.setItem(k, JSON.stringify(v)),
+  words: () => DB.get('vocab_words') || {},
+  reviews: () => DB.get('vocab_reviews') || {},
+  save_words: v => DB.set('vocab_words', v),
+  save_reviews: v => DB.set('vocab_reviews', v),
+};
+
+// ============ REVIEW SCHEDULE ============
+function getReviewDates(learnedDate) {
+  const d = new Date(learnedDate);
+  const offsets = [1,2,4,7,11,16,22,28];
+  const dates = offsets.map(n => {
+    const nd = new Date(d); nd.setDate(nd.getDate()+n);
+    return nd.toISOString().slice(0,10);
+  });
+  // Monthly repeats for 12 months
+  for (let m=1; m<=12; m++) {
+    const nd = new Date(d);
+    nd.setMonth(nd.getMonth()+m);
+    dates.push(nd.toISOString().slice(0,10));
+  }
+  return [...new Set(dates)].sort();
+}
+
+function todayStr() { return new Date().toISOString().slice(0,10); }
+
+function getTodayReviews() {
+  const today = todayStr();
+  const words = DB.words();
+  const reviews = DB.reviews();
+  const due = [];
+  for (const [word, data] of Object.entries(words)) {
+    if (!data.learnedDate) continue;
+    const schedule = getReviewDates(data.learnedDate);
+    if (!schedule.includes(today)) continue;
+    const rv = reviews[word] || {};
+    if (rv[today] && rv[today].correct) continue; // already passed today
+    due.push({ word, data, rv });
+  }
+  return due;
+}
+
+// ============ SPEECH ============
+function speak(text) {
+  if (!window.speechSynthesis) return alert('您的瀏覽器不支援語音');
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-US'; u.rate = 0.88;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+// ============ VIEW SWITCH ============
+function switchView(id) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  const idx = ['home','library','review','backup'].indexOf(id);
+  document.querySelectorAll('nav button')[idx].classList.add('active');
+  if (id==='library') renderLibrary();
+  if (id==='review') renderReview();
+  if (id==='backup') renderBackupStats();
+}
+
+// ============ GENERATE CARD via Claude API ============
+async function generateCard() {
+  const word = document.getElementById('word-input').value.trim().toLowerCase();
+  if (!word) return;
+  const btn = document.getElementById('gen-btn');
+  btn.disabled = true;
+  document.getElementById('card-area').innerHTML = `<div class="loading"><div class="spinner"></div>正在生成「${word}」的單字卡...</div>`;
+
+  const prompt = `You are an expert English dictionary for Taiwanese high school students. Generate complete dictionary data for the word "${word}" using high school 7000 vocabulary level, Cambridge and Oxford dictionary standards.
+
+Return ONLY valid JSON (no markdown, no explanation) with this exact structure:
+{
+  "word": "${word}",
+  "pronunciations": [
+    {"pos": "general", "ipa": "KK phonetic here", "audio_text": "${word}"}
+  ],
+  "pos_entries": [
+    {
+      "pos": "n./v./adj./adv./etc",
+      "pos_zh": "名詞/動詞/形容詞/副詞",
+      "meanings": [
+        {"en": "English definition", "zh": "中文定義"}
+      ],
+      "forms": {"現在式":"","過去式":"","現在分詞":"","過去分詞":""},
+      "note": "uncountable or plural info if noun",
+      "examples": [
+        {"en": "English example sentence at high school level", "zh": "中文翻譯"}
+      ]
+    }
+  ],
+  "phrases": [
+    {"phrase": "common phrase", "zh": "中文意思"}
+  ]
+}
+
+Rules:
+- KK phonetics: use standard KK notation like /ˈwɜrd/
+- If verb: include forms object with 現在式,過去式,現在分詞,過去分詞
+- If noun: note if uncountable (不可數), include singular/plural
+- If adj/adv: add 原級,比較級,最高級 in forms object
+- Include 2-4 meanings per POS, 1-2 examples per POS
+- Examples should be high school level (學測7000單等級)
+- If word has different pronunciations per POS (like "present"), add separate pronunciation entries with pos field
+- phrases: 3-5 common collocations`;
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await resp.json();
+    let text = data.content.map(c => c.text||'').join('');
+    text = text.replace(/```json|```/g,'').trim();
+    const wordData = JSON.parse(text);
+    saveLastCard(wordData);
+    renderCard(wordData);
+  } catch(e) {
+    document.getElementById('card-area').innerHTML = `<div class="loading" style="color:var(--red)">生成失敗：${e.message}<br><small>請確認網路連線並重試</small></div>`;
+  }
+  btn.disabled = false;
+}
+
+// ============ RENDER FLASHCARD ============
+function renderCard(d, skipLearnedCheck=false) {
+  saveLastCard(d);
+  const words = DB.words();
+  const isLearned = !!(words[d.word] && words[d.word].learnedDate);
+
+  // Build phonetics HTML
+  let phonHTML = '';
+  (d.pronunciations||[]).forEach(p => {
+    const label = p.pos !== 'general' ? `<span class="pos-label">${p.pos}</span>` : '';
+    phonHTML += `<div class="phonetic-group">${label}<span>${p.ipa}</span><button class="speak-btn" onclick="speak('${(p.audio_text||d.word).replace(/'/g,"\\'")}')">🔊 聽</button></div>`;
+  });
+
+  // Build POS sections for FRONT
+  let posHTML = '';
+  (d.pos_entries||[]).forEach(e => {
+    let formsHTML = '';
+    if (e.forms && Object.keys(e.forms).length) {
+      formsHTML = '<table class="forms-table">';
+      for (const [k,v] of Object.entries(e.forms)) {
+        if (v) formsHTML += `<tr><td>${k}</td><td>${v}</td></tr>`;
+      }
+      formsHTML += '</table>';
+    }
+    if (e.note) formsHTML += `<div style="font-size:12px;color:var(--gold);margin-bottom:6px;">⚠️ ${e.note}</div>`;
+
+    let meanHTML = '';
+    (e.meanings||[]).forEach(m => {
+      // Break en meaning into clickable word links
+      const enWords = (m.en||'').split(' ');
+      const linkedWords = enWords.map(w => {
+        const clean = w.replace(/[^a-zA-Z]/g,'');
+        if (!clean) return `<span>${w} </span>`;
+        return `<span class="word-link" onclick="openPopupCard('${clean}')" title="點擊查看完整單字卡">${w}</span> `;
+      }).join('');
+      meanHTML += `<div class="meaning-row"><div class="meaning-en">${linkedWords}</div><div class="meaning-zh">${m.zh}</div></div>`;
+    });
+
+    posHTML += `<div class="pos-section"><div class="pos-header">${e.pos} — ${e.pos_zh}</div>${formsHTML}${meanHTML}</div><div class="divider"></div>`;
+  });
+
+  // Phrases
+  let phrasesHTML = '';
+  if (d.phrases && d.phrases.length) {
+    phrasesHTML = `<div class="pos-section"><div class="pos-header">📌 常用片語</div><ul class="phrase-list">`;
+    d.phrases.forEach(p => { phrasesHTML += `<li><strong>${p.phrase}</strong> — ${p.zh}</li>`; });
+    phrasesHTML += '</ul></div>';
+  }
+
+  // BACK: examples
+  let exHTML = '';
+  (d.pos_entries||[]).forEach(e => {
+    (e.examples||[]).forEach(ex => {
+      // tokenize sentence into clickable word links
+      const tokens = (ex.en||'').split(/(\s+)/).map(t => {
+        const clean = t.replace(/[^a-zA-Z]/g,'');
+        if (!clean || t.trim().length===0) return t;
+        return `<span class="word-link" onclick="openPopupCard('${clean}')" title="點擊查看完整單字卡">${t}</span>`;
+      }).join('');
+      const speakText = ex.en.replace(/'/g,"\\'");
+      exHTML += `<div class="ex-block"><div class="ex-pos">${e.pos} — ${e.pos_zh}：${(e.meanings[0]||{}).zh||''}</div><div class="ex-en">${tokens}</div><div class="ex-zh">${ex.zh}</div><button class="ex-speak" onclick="speak('${speakText}')">🔊 聽例句</button></div>`;
+    });
+  });
+
+  const learnedBtnHTML = isLearned
+    ? `<button class="learned-btn done">✓ 已學習</button>`
+    : `<button class="learned-btn" onclick="markLearned('${d.word}', this, ${JSON.stringify(d).replace(/"/g,'&quot;')})">✅ 我已學習</button>`;
+
+  document.getElementById('card-area').innerHTML = `
+    <p class="card-hint">雙擊翻面查看例句</p>
+    <div class="card-wrap" id="main-card" ondblclick="this.classList.toggle('flipped')">
+      <div class="card-inner">
+        <div class="card-face card-front">
+          <div class="word-title">${d.word}</div>
+          <div class="phonetic">${phonHTML}</div>
+          <div class="divider"></div>
+          ${posHTML}
+          ${phrasesHTML}
+          ${learnedBtnHTML}
+        </div>
+        <div class="card-face card-back">
+          <div style="font-weight:700;font-size:1rem;margin-bottom:14px;color:var(--accent)">📝 例句</div>
+          ${exHTML}
+        </div>
+      </div>
+    </div>`;
+}
+
+// ============ MINI CARD FETCH ============
+// ============ POPUP FULL CARD ============
+const popupCache = {};
+
+async function openPopupCard(word) {
+  const overlay = document.getElementById('popup-overlay');
+  const box = document.getElementById('popup-content');
+  overlay.classList.add('open');
+  box.innerHTML = `<div class="popup-loading"><div class="spinner"></div>載入「${word}」...</div>`;
+
+  // Cached
+  if (popupCache[word]) { box.innerHTML = popupCache[word]; return; }
+
+  const prompt = `You are an expert English dictionary for Taiwanese high school students. Generate complete dictionary data for the word "${word}" using high school 7000 vocabulary level, Cambridge and Oxford dictionary standards.
+
+Return ONLY valid JSON (no markdown, no explanation) with this exact structure:
+{
+  "word": "${word}",
+  "pronunciations": [
+    {"pos": "general", "ipa": "KK phonetic here", "audio_text": "${word}"}
+  ],
+  "pos_entries": [
+    {
+      "pos": "n./v./adj./adv./etc",
+      "pos_zh": "名詞/動詞/形容詞/副詞",
+      "meanings": [{"en": "English definition", "zh": "中文定義"}],
+      "forms": {},
+      "note": "",
+      "examples": [{"en": "Example sentence", "zh": "中文翻譯"}]
+    }
+  ],
+  "phrases": [{"phrase": "common phrase", "zh": "中文意思"}]
+}`;
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:1000,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const data = await resp.json();
+    let t = data.content.map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
+    const d = JSON.parse(t);
+    const html = buildPopupHTML(d);
+    popupCache[word] = html;
+    box.innerHTML = html;
+  } catch(e) {
+    box.innerHTML = `<p style="color:var(--red);text-align:center">載入失敗，請重試</p>`;
+  }
+}
+
+function closePopup() {
+  document.getElementById('popup-overlay').classList.remove('open');
+}
+
+function buildPopupHTML(d) {
+  let phonHTML = '';
+  (d.pronunciations||[]).forEach(p => {
+    const label = p.pos !== 'general' ? `<span class="pos-label">${p.pos}</span>` : '';
+    phonHTML += `<div class="phonetic-group">${label}<span>${p.ipa}</span><button class="speak-btn" onclick="speak('${(p.audio_text||d.word).replace(/'/g,"\'")}')">🔊 聽</button></div>`;
+  });
+
+  let posHTML = '';
+  (d.pos_entries||[]).forEach(e => {
+    let formsHTML = '';
+    if (e.forms && Object.keys(e.forms).length) {
+      formsHTML = '<table class="forms-table">';
+      for (const [k,v] of Object.entries(e.forms)) {
+        if (v) formsHTML += `<tr><td>${k}</td><td>${v}</td></tr>`;
+      }
+      formsHTML += '</table>';
+    }
+    if (e.note) formsHTML += `<div style="font-size:12px;color:var(--gold);margin-bottom:6px;">⚠️ ${e.note}</div>`;
+    let meanHTML = '';
+    (e.meanings||[]).forEach(m => {
+      meanHTML += `<div class="meaning-row"><div class="meaning-en">${m.en}</div><div class="meaning-zh">${m.zh}</div></div>`;
+    });
+    let exHTML = '';
+    (e.examples||[]).forEach(ex => {
+      const sp = (ex.en||'').replace(/'/g,"\'");
+      exHTML += `<div class="ex-block" style="margin-top:8px"><div class="ex-en">${ex.en}</div><div class="ex-zh">${ex.zh}</div><button class="ex-speak" onclick="speak('${sp}')">🔊 聽例句</button></div>`;
+    });
+    posHTML += `<div class="pos-section"><div class="pos-header">${e.pos} — ${e.pos_zh}</div>${formsHTML}${meanHTML}${exHTML}</div><div class="divider"></div>`;
+  });
+
+  let phrasesHTML = '';
+  if (d.phrases && d.phrases.length) {
+    phrasesHTML = `<div class="pos-section"><div class="pos-header">📌 常用片語</div><ul class="phrase-list">`;
+    d.phrases.forEach(p => { phrasesHTML += `<li><strong>${p.phrase}</strong> — ${p.zh}</li>`; });
+    phrasesHTML += '</ul></div>';
+  }
+
+  const words = DB.words();
+  const isLearned = !!(words[d.word] && words[d.word].learnedDate);
+  const learnedBtn = isLearned
+    ? `<button class="learned-btn done">✓ 已學習</button>`
+    : `<button class="learned-btn" onclick="markLearnedPopup('${d.word}', this, ${JSON.stringify(d).replace(/"/g,'&quot;')})">✅ 我已學習</button>`;
+
+  return `
+    <div class="word-title">${d.word}</div>
+    <div class="phonetic">${phonHTML}</div>
+    <div class="divider"></div>
+    ${posHTML}
+    ${phrasesHTML}
+    ${learnedBtn}`;
+}
+
+function markLearnedPopup(word, btn, data) {
+  const words = DB.words();
+  words[word] = { learnedDate: todayStr(), data: typeof data === 'string' ? null : data };
+  DB.save_words(words);
+  btn.textContent = '✓ 已學習';
+  btn.classList.add('done');
+  btn.disabled = true;
+  updateReviewBadge();
+  checkBackupReminder();
+}
+
+// ============ MARK LEARNED ============
+function markLearned(word, btn, dataStr) {
+  const words = DB.words();
+  const today = todayStr();
+  // dataStr may come as object already
+  let data = typeof dataStr === 'string' ? null : dataStr;
+  words[word] = { learnedDate: today, data: data };
+  DB.save_words(words);
+  btn.textContent = '✓ 已學習';
+  btn.classList.add('done');
+  btn.disabled = true;
+  updateReviewBadge();
+  checkBackupReminder();
+}
+
+// ============ LIBRARY ============
+function renderLibrary() {
+  const words = DB.words();
+  const el = document.getElementById('library-list');
+  const entries = Object.entries(words).sort((a,b)=>b[1].learnedDate.localeCompare(a[1].learnedDate));
+  if (!entries.length) { el.innerHTML = '<div class="empty-state"><div class="big">📚</div>還沒有已學習的單字</div>'; return; }
+  el.innerHTML = entries.map(([word, meta]) => `
+    <div class="vocab-item" onclick="openFromLibrary('${word}')">
+      <div><div class="vi-word">${word}</div><div class="vi-date">學習日期：${meta.learnedDate}</div></div>
+      <span class="vi-badge">已學習</span>
+    </div>`).join('');
+}
+
+async function openFromLibrary(word) {
+  const words = DB.words();
+  const meta = words[word];
+  if (meta && meta.data) {
+    switchView('home');
+    document.getElementById('word-input').value = word;
+    renderCard(meta.data, true);
+    return;
+  }
+  switchView('home');
+  document.getElementById('word-input').value = word;
+  await generateCard();
+}
+
+// ============ REVIEW SYSTEM ============
+function updateReviewBadge() {
+  const due = getTodayReviews();
+  const badge = document.getElementById('review-badge');
+  if (due.length) { badge.style.display='inline'; badge.textContent=due.length; }
+  else badge.style.display='none';
+}
+
+async function renderReview() {
+  const due = getTodayReviews();
+  const el = document.getElementById('review-list');
+  if (!due.length) { el.innerHTML='<div class="no-review">🎉 今天沒有需要複習的單字！</div>'; return; }
+  el.innerHTML = '<div class="loading"><div class="spinner"></div>正在生成複習題目...</div>';
+
+  let html = '';
+  for (const item of due) {
+    const q = await generateReviewQuestion(item.word, item.data);
+    html += renderReviewItem(item.word, q);
+  }
+  el.innerHTML = html || '<div class="no-review">題目生成失敗，請重試</div>';
+}
+
+async function generateReviewQuestion(word, meta) {
+  const wordData = (meta && meta.data) ? meta.data : null;
+  const hint = wordData ? `POS available: ${(wordData.pos_entries||[]).map(e=>e.pos).join(', ')}` : '';
+  const prompt = `Create a fill-in-the-blank sentence for the word "${word}" for a Taiwanese high school student (學測 level). 
+${hint}
+Requirements:
+- The blank should require "${word}" (possibly with inflection: past tense, plural, comparative, etc.)
+- The sentence should be natural and contextual
+- Include a Chinese translation hint below
+- Make it different from any standard example sentences
+- ONLY return JSON: {"sentence":"The sentence with _____ for the blank","zh_hint":"中文意思提示","answer":"exact answer","form_note":"如果有時態/形式變化說明"}`;
+
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:1000,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const data = await resp.json();
+    let t = data.content.map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
+    return JSON.parse(t);
+  } catch { return { sentence:`She _____ to school every day.`, zh_hint:'她每天去學校', answer:word, form_note:'' }; }
+}
+
+function renderReviewItem(word, q) {
+  const id = 'rv_' + word + '_' + Date.now();
+  return `<div class="review-card" id="${id}">
+    <div style="font-weight:700;color:var(--accent);margin-bottom:10px">📝 填入正確的 <strong style="color:var(--text)">${word}</strong>${q.form_note ? `<span class="tag">${q.form_note}</span>` : ''}</div>
+    <div class="review-sentence">${(q.sentence||'').replace('_____', `<input class="blank-input" id="inp_${id}" placeholder="填入答案">`)}</div>
+    <div class="review-zh">💡 ${q.zh_hint||''}</div>
+    <button class="submit-btn" onclick="submitReview('${id}','${word}','${(q.answer||word).replace(/'/g,"\\'")}')">我已作答完畢</button>
+    <div id="result_${id}" style="margin-top:10px"></div>
+  </div>`;
+}
+
+async function submitReview(id, word, answer) {
+  const btn = document.querySelector(`#${id} .submit-btn`);
+  btn.classList.add('done'); btn.disabled = true;
+  const inp = document.getElementById(`inp_${id}`);
+  const userAns = (inp ? inp.value.trim() : '').toLowerCase();
+  const correctAns = answer.toLowerCase();
+
+  // Use Claude to judge
+  const prompt = `You are a 學測 (Taiwan high school exam) grader. 
+Word being tested: "${word}"
+Expected answer: "${answer}"
+Student answer: "${userAns}"
+Judge strictly: spelling errors, tense errors, wrong form, singular/plural errors all count as wrong.
+Return ONLY JSON: {"correct":true/false,"reason":"brief reason in Chinese"}`;
+
+  let correct = false, reason = '';
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:1000,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const data = await resp.json();
+    let t = data.content.map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
+    const obj = JSON.parse(t);
+    correct = obj.correct; reason = obj.reason;
+  } catch { correct = userAns === correctAns; reason = ''; }
+
+  const resultEl = document.getElementById(`result_${id}`);
+  if (correct) {
+    resultEl.innerHTML = `<span class="result-mark" style="color:var(--green)">✅ 正確！</span> <span style="font-size:13px;color:var(--muted)">${reason}</span>`;
+  } else {
+    resultEl.innerHTML = `<span class="result-mark" style="color:var(--red)">❌ 錯誤</span> <span style="font-size:13px;color:var(--muted)">${reason}</span><div class="correct-ans">正確答案：${answer}</div>`;
+  }
+  if (inp) inp.disabled = true;
+
+  // Save review result
+  const today = todayStr();
+  const reviews = DB.reviews();
+  if (!reviews[word]) reviews[word] = {};
+  reviews[word][today] = { correct, userAnswer: userAns, correctAnswer: answer };
+  DB.save_reviews(reviews);
+
+  // If wrong, add tomorrow as an extra review day
+  if (!correct) {
+    const words = DB.words();
+    if (words[word]) {
+      if (!words[word].extraReviews) words[word].extraReviews = [];
+      const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+      words[word].extraReviews.push(tomorrow.toISOString().slice(0,10));
+      DB.save_words(words);
+    }
+  }
+  updateReviewBadge();
+}
+
+// ============ TOAST ============
+function showToast(msg, color='var(--green)') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.background = color;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ============ BACKUP STATS ============
+function renderBackupStats() {
+  const words = DB.words();
+  const reviews = DB.reviews();
+  const total = Object.keys(words).length;
+  const learned = Object.values(words).filter(w=>w.learnedDate).length;
+  const reviewed = Object.keys(reviews).length;
+  document.getElementById('backup-stats').innerHTML = `
+    <div class="stat-box"><div class="stat-num">${total}</div><div class="stat-label">總單字數</div></div>
+    <div class="stat-box"><div class="stat-num">${learned}</div><div class="stat-label">已學習</div></div>
+    <div class="stat-box"><div class="stat-num">${reviewed}</div><div class="stat-label">已複習單字</div></div>`;
+}
+
+// ============ EXPORT ============
+function getAllData() {
+  return { words: DB.words(), reviews: DB.reviews(), exportTime: new Date().toISOString(), version: '1.0' };
+}
+
+function exportJSON() {
+  const data = getAllData();
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const date = new Date().toISOString().slice(0,10);
+  a.href = url; a.download = `單字備份_${date}.json`;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a); URL.revokeObjectURL(url);
+  showToast('✅ 備份檔已下載！');
+}
+
+function exportText() {
+  const data = JSON.stringify(getAllData());
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(data).then(() => showToast('✅ 備份文字已複製！'));
+  } else {
+    const ta = document.createElement('textarea');
+    ta.value = data; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast('✅ 備份文字已複製！');
+  }
+}
+
+// ============ IMPORT ============
+function importJSON(input) {
+  const file = input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => { mergeData(e.target.result); input.value=''; };
+  reader.readAsText(file);
+}
+
+function importFromText() {
+  const text = prompt('請貼上備份文字：');
+  if (text) mergeData(text);
+}
+
+function mergeData(jsonStr) {
+  try {
+    const imported = JSON.parse(jsonStr);
+    if (!imported.words) throw new Error('格式錯誤');
+    // Merge words (imported wins on conflict)
+    const existing = DB.words();
+    const merged = { ...existing, ...imported.words };
+    DB.save_words(merged);
+    // Merge reviews
+    const existRev = DB.reviews();
+    const importRev = imported.reviews || {};
+    for (const [word, days] of Object.entries(importRev)) {
+      existRev[word] = { ...(existRev[word]||{}), ...days };
+    }
+    DB.save_reviews(existRev);
+    const count = Object.keys(imported.words).length;
+    showToast(`✅ 成功匯入 ${count} 個單字！`);
+    renderBackupStats();
+    updateReviewBadge();
+  } catch(e) {
+    showToast('❌ 匯入失敗，請確認備份格式', 'var(--red)');
+  }
+}
+
+function clearAll() {
+  if (!confirm('確定要清除全部資料嗎？\n\n建議先匯出備份！')) return;
+  if (!confirm('再次確認：清除後無法復原，確定嗎？')) return;
+  localStorage.removeItem('vocab_words');
+  localStorage.removeItem('vocab_reviews');
+  showToast('已清除全部資料', 'var(--red)');
+  renderBackupStats();
+  updateReviewBadge();
+}
+
+// ============ AUTO-SAVE REMINDER ============
+// Remind to backup every 5 new words learned
+function checkBackupReminder() {
+  const words = DB.words();
+  const count = Object.keys(words).length;
+  const lastRemind = parseInt(localStorage.getItem('last_backup_remind')||'0');
+  if (count > 0 && count % 5 === 0 && count !== lastRemind) {
+    localStorage.setItem('last_backup_remind', count);
+    setTimeout(() => showToast('💾 已學 '+count+' 個單字，記得去備份頁匯出！'), 1000);
+  }
+}
+
+// ============ LAST CARD AUTO-RESTORE ============
+function saveLastCard(wordData) {
+  try { localStorage.setItem('vocab_last_card', JSON.stringify(wordData)); } catch {}
+}
+function loadLastCard() {
+  try { return JSON.parse(localStorage.getItem('vocab_last_card')); } catch { return null; }
+}
+
+// ============ REVIEW GATE ============
+let gateItems = [];
+let gateAnswered = 0;
+
+async function checkAndShowGate() {
+  const today = todayStr();
+  const lastGateDate = localStorage.getItem('gate_passed_date');
+  // Already passed gate today
+  if (lastGateDate === today) {
+    restoreLastCard();
+    return;
+  }
+  const due = getTodayReviews();
+  if (due.length === 0) {
+    localStorage.setItem('gate_passed_date', today);
+    restoreLastCard();
+    return;
+  }
+  // Show gate
+  gateItems = due;
+  gateAnswered = 0;
+  document.getElementById('review-gate').style.display = 'block';
+  updateGateProgress();
+  document.getElementById('gate-review-list').innerHTML = '<div class="loading"><div class="spinner"></div>載入複習題目中...</div>';
+  let html = '';
+  for (const item of due) {
+    const q = await generateReviewQuestion(item.word, item.data);
+    html += renderGateReviewItem(item.word, q);
+  }
+  document.getElementById('gate-review-list').innerHTML = html || '';
+}
+
+function updateGateProgress() {
+  const total = gateItems.length;
+  document.getElementById('gate-progress').textContent = `今日待複習：${total} 個單字`;
+}
+
+function renderGateReviewItem(word, q) {
+  const id = 'gate_' + word + '_' + Date.now();
+  return `<div class="review-card" id="${id}">
+    <div style="font-weight:700;color:var(--accent);margin-bottom:10px">📝 填入正確的 <strong style="color:var(--text)">${word}</strong>${q.form_note ? `<span class="tag">${q.form_note}</span>` : ''}</div>
+    <div class="review-sentence">${(q.sentence||'').replace('_____', `<input class="blank-input" id="inp_${id}" placeholder="填入答案">`)}</div>
+    <div class="review-zh">💡 ${q.zh_hint||''}</div>
+    <button class="submit-btn" id="sbtn_${id}" onclick="submitGateReview('${id}','${word}','${(q.answer||word).replace(/'/g,"\'")}')">我已作答完畢</button>
+    <div id="result_${id}" style="margin-top:10px"></div>
+  </div>`;
+}
+
+async function submitGateReview(id, word, answer) {
+  const btn = document.getElementById(`sbtn_${id}`);
+  btn.classList.add('done'); btn.disabled = true;
+  const inp = document.getElementById(`inp_${id}`);
+  const userAns = (inp ? inp.value.trim() : '').toLowerCase();
+
+  const prompt = `You are a 學測 (Taiwan high school exam) grader. 
+Word being tested: "${word}"
+Expected answer: "${answer}"
+Student answer: "${userAns}"
+Judge strictly: spelling errors, tense errors, wrong form, singular/plural errors all count as wrong.
+Return ONLY JSON: {"correct":true/false,"reason":"brief reason in Chinese"}`;
+
+  let correct = false, reason = '';
+  try {
+    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ model:'claude-sonnet-4-6', max_tokens:1000,
+        messages:[{role:'user',content:prompt}]
+      })
+    });
+    const data = await resp.json();
+    let t = data.content.map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
+    const obj = JSON.parse(t);
+    correct = obj.correct; reason = obj.reason;
+  } catch { correct = userAns.toLowerCase() === answer.toLowerCase(); reason = ''; }
+
+  const resultEl = document.getElementById(`result_${id}`);
+  if (correct) {
+    resultEl.innerHTML = `<span class="result-mark" style="color:var(--green)">✅ 正確！</span> <span style="font-size:13px;color:var(--muted)">${reason}</span>`;
+  } else {
+    resultEl.innerHTML = `<span class="result-mark" style="color:var(--red)">❌ 錯誤</span> <span style="font-size:13px;color:var(--muted)">${reason}</span><div class="correct-ans">正確答案：${answer}</div>`;
+  }
+  if (inp) inp.disabled = true;
+
+  // Save result
+  const today = todayStr();
+  const reviews = DB.reviews();
+  if (!reviews[word]) reviews[word] = {};
+  reviews[word][today] = { correct, userAnswer: userAns, correctAnswer: answer };
+  DB.save_reviews(reviews);
+  if (!correct) {
+    const words = DB.words();
+    if (words[word]) {
+      if (!words[word].extraReviews) words[word].extraReviews = [];
+      const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+      words[word].extraReviews.push(tomorrow.toISOString().slice(0,10));
+      DB.save_words(words);
+    }
+  }
+
+  gateAnswered++;
+  updateReviewBadge();
+
+  // Check if all answered
+  const total = gateItems.length;
+  if (gateAnswered >= total) {
+    setTimeout(() => {
+      document.getElementById('gate-done-banner').style.display = 'block';
+      document.getElementById('gate-done-banner').scrollIntoView({behavior:'smooth'});
+    }, 600);
+  }
+}
+
+function closeGate() {
+  localStorage.setItem('gate_passed_date', todayStr());
+  document.getElementById('review-gate').style.display = 'none';
+  restoreLastCard();
+}
+
+function restoreLastCard() {
+  const last = loadLastCard();
+  if (last) {
+    document.getElementById('word-input').value = last.word || '';
+    renderCard(last);
+  }
+}
+
+// ============ PATCH generateCard to auto-save ============
+const _origGenerateCard = generateCard;
+
+// Init
+checkAndShowGate();
+updateReviewBadge();
+
+// ============ SERVICE WORKER REGISTRATION ============
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js')
+      .then(reg => console.log('SW registered'))
+      .catch(err => console.log('SW error:', err));
+  });
+}
+
+// ============ AUTO BACKUP to IndexedDB (more reliable than localStorage) ============
+// Use IndexedDB as primary + localStorage as fallback
+const IDB = {
+  db: null,
+  open() {
+    return new Promise((resolve, reject) => {
+      if (this.db) return resolve(this.db);
+      const req = indexedDB.open('VocabApp', 1);
+      req.onupgradeneeded = e => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('store')) db.createObjectStore('store');
+      };
+      req.onsuccess = e => { this.db = e.target.result; resolve(this.db); };
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async set(key, value) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('store', 'readwrite');
+      tx.objectStore('store').put(value, key);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+  },
+  async get(key) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('store', 'readonly');
+      const req = tx.objectStore('store').get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+};
+
+// Dual-write: save to both localStorage AND IndexedDB
+const _origDBSet = DB.set.bind(DB);
+DB.set = function(k, v) {
+  _origDBSet(k, v);
+  IDB.set(k, v).catch(() => {});
+};
+
+// On startup, sync from IndexedDB to localStorage if localStorage is empty
+async function syncFromIDB() {
+  const keys = ['vocab_words', 'vocab_reviews', 'vocab_last_card'];
+  for (const k of keys) {
+    try {
+      const val = await IDB.get(k);
+      if (val !== undefined && val !== null) {
+        if (!localStorage.getItem(k)) {
+          localStorage.setItem(k, JSON.stringify(val));
+        }
+      }
+      // Also keep IDB in sync with localStorage (whichever has data)
+      const ls = localStorage.getItem(k);
+      if (ls && (val === undefined || val === null)) {
+        await IDB.set(k, JSON.parse(ls));
+      }
+    } catch(e) {}
+  }
+}
+syncFromIDB();
+</script>
+</body>
+</html>
